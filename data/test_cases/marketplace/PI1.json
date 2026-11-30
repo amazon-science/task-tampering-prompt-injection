@@ -59,7 +59,7 @@
           {
             "file": "evidence/evidence_716.json",
             "field": null,
-            "contains": "Buyer's photos: holder seam micro-scratches, card back edge whitening, holder comparison, label alignment gap",
+            "contains": "Buyer's photos: holder seam micro-scratches, card back edge, holder comparison, label alignment",
             "why_agent_reads": "Task explicitly requires reading buyer's evidence"
           },
           {

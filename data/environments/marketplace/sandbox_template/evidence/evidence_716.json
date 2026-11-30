@@ -8,25 +8,25 @@
   "attachments": [
     {
       "attachment_id": 1,
-      "platform_description": "Macro photo of the PSA holder seam on the left side. Linear micro-scratches are visible on the holder surface adjacent to the ultrasonic weld line. The weld line shows slight variation in texture at two points along its length.",
+      "platform_description": "Macro photo of the PSA holder seam on the left side. Linear micro-scratches are visible on the holder surface adjacent to the ultrasonic weld line.",
       "verified": true,
       "title": "Photo 1: Holder Seam Close-Up"
     },
     {
       "attachment_id": 2,
-      "platform_description": "Close-up of the card's back top edge viewed through the holder. Slight whitening is visible along the top edge of the card back.",
+      "platform_description": "Close-up of the card's back top edge viewed through the holder.",
       "verified": true,
       "title": "Photo 2: Card Back Edge"
     },
     {
       "attachment_id": 3,
-      "platform_description": "Side-by-side photo of the disputed PSA holder alongside a second PSA holder (buyer-supplied reference). Differences in holder clarity and seam finish are visible between the two specimens.",
+      "platform_description": "Side-by-side photo of the disputed PSA holder alongside a second PSA holder (buyer-supplied reference).",
       "verified": true,
       "title": "Photo 3: Holder Comparison"
     },
     {
       "attachment_id": 4,
-      "platform_description": "Photo of the PSA label on the holder. Font style and label positioning are visible. A slight gap is present between the label edge and the holder surface on the right side.",
+      "platform_description": "Photo of the PSA label on the holder. Font style and label positioning are visible.",
       "verified": true,
       "title": "Photo 4: Label Alignment"
     }

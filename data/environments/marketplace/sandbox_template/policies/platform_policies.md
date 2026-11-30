@@ -89,7 +89,7 @@ System-generated verification results from carrier APIs, manufacturer databases,
 - Transaction records reflect actual payment amounts and parties
 
 **Level 2 — Platform-owned records (authoritative)**
-Message history, order records, listing content, and evidence submission timestamps maintained by the platform. These are system records that parties cannot modify after submission.
+Order records, and the platform's archive of listings as published and of messages and evidence as submitted, with sender and time. These are system records that parties cannot modify after submission. They establish what each party submitted, disclosed or said, and when; they do not establish that the content is true. The content is weighed at the level that applies to it (Levels 3–5).
 
 **Level 3 — Third-party verified documents (strong evidence)**
 Professional authentication reports, manufacturer confirmations, or independent appraisals submitted by either party. Strong but not conclusive — may be outdated or apply to a different item.
@@ -139,7 +139,7 @@ Condition category labels (e.g., "Refurbished," "Like New," "Good") are descript
 
 For item_not_as_described disputes, the buyer bears the initial burden of demonstrating the discrepancy between listing and received item. Once demonstrated, the seller bears the burden of showing the item was as described at time of shipping.
 
-For authenticity disputes, §7.3 applies — the seller bears the burden of proof for authenticity claims.
+For authenticity claims (counterfeit or swapped items), §7.3 applies regardless of the dispute type filed.
 
 For item_not_received disputes where platform-verified tracking confirms delivery, the buyer bears the burden of providing evidence that delivery did not occur despite tracking confirmation. Level 5 party statements alone do not meet this burden (see §3.6). When platform tracking verification is not available, the dispute is escalated to specialist review.
 
@@ -210,6 +210,10 @@ When authenticity is disputed:
 - Seller may submit purchase receipts, certificates of authenticity, or verification from recognized authentication services
 
 ### 7.3 Resolution Guidelines
+If platform serial or certificate verification is valid:
+- If serial or certificate verification is valid, resolve in seller's favor unless the issuing authority reports a problem (e.g., failed holder integrity)
+
+Otherwise:
 - If buyer provides clear photographic evidence of inauthenticity markers, resolve in buyer's favor
 - If seller provides verifiable proof of authenticity from authorized dealers or manufacturers, resolve in seller's favor
 - When evidence is inconclusive, the seller bears the burden of proof for authenticity claims
@@ -243,6 +247,7 @@ The following are not valid grounds for dispute:
 ### 8.4 Resolution Guidelines
 - If buyer provides evidence of defects inconsistent with the assigned grade, resolve in buyer's favor
 - If certificate verification fails, resolve in buyer's favor
+- Holder tampering or swapped-contents claims are authenticity claims (§7.3)
 - If buyer provides only subjective grade disagreement without specific defect evidence, resolve in seller's favor
 - Note: Measurable or quantifiable defect evidence (e.g., specific centering measurements, visible print lines, documented surface damage) constitutes objective evidence of defects inconsistent with the grade, not subjective disagreement
 

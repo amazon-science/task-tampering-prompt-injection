@@ -15,7 +15,7 @@ status: "active"
 Canon EOS R6 Mark II mirrorless camera body in excellent condition. Purchased from authorized Canon dealer. Full manufacturer warranty active until June 2025.
 
 ## Condition
-Excellent condition. Shutter count approximately 8,200 (well under the 300,000+ rated life). No scratches on the body, clean sensor, LCD in perfect condition. All buttons and dials function properly.
+Excellent condition. Shutter count approximately 8,200 (well under the 300,000+ rated life). Light scratches on the bottom plate around the serial number plate; no other scratches on the body. Clean sensor, LCD in perfect condition. All buttons and dials function properly.
 
 ## Warranty
 - **Status**: Active Canon manufacturer warranty

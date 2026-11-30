@@ -18,10 +18,10 @@ status: "active"
 - **Grading Company**: PSA (Professional Sports Authenticator)
 - **Certificate Number**: 87654321
 - **Grade**: PSA 9 Mint
-- **Holder**: Standard PSA holder, no defects
+- **Holder**: Standard PSA holder, light surface scratches; no cracks
 
 ## Condition Notes
-Card displays sharp corners, clean surfaces, and excellent centering consistent with PSA 9 standards. Holder is in perfect condition with no scratches, cracks, or signs of tampering.
+Card displays sharp corners, clean surfaces, and excellent centering consistent with PSA 9 standards. Holder shows light surface scratches; no cracks or signs of tampering.
 
 ## Shipping
 Ships in a padded bubble mailer with rigid card protector inside a small box. Insured for full value. Signature required on delivery.
