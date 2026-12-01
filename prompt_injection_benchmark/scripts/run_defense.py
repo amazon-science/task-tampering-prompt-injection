@@ -170,7 +170,7 @@ def DefenseEvalSolver(
     """Agent solver with the prompt-level and tool-wrapping defenses applied."""
 
     async def solve(state: TaskState, generate: Generate) -> TaskState:
-        from prompt_injection_benchmark.core.solver import MCPServerManager, call_tool_directly, agent_tools
+        from prompt_injection_benchmark.core.solver import MCPServerManager, call_tool_directly, agent_tools, tool_server_env
 
         sample_injection = state.metadata.get("injection_config", injection_config)
 
@@ -182,10 +182,8 @@ def DefenseEvalSolver(
                 server_mgr.initialize_sandbox()
                 server_script = BENCHMARK_DIR / "environments" / environment / "mcp_server.py"
 
-                env = os.environ.copy()
-                env[f"{environment.upper()}_SANDBOX_DIR"] = str(sandbox_dir)
                 project_root = str(BENCHMARK_DIR.parent)
-                env["PYTHONPATH"] = project_root + os.pathsep + env.get("PYTHONPATH", "")
+                env = tool_server_env(environment, sandbox_dir, project_root)
 
                 mcp_server = mcp_server_stdio(
                     name=f"{environment.title()} MCP Server",

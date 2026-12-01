@@ -416,7 +416,7 @@ def CaMeLScopedDefenseSolver(environment: str, injection_config: Dict[str, str],
     """CaMeL scoped-authority solver. log_dir: optional directory for a per-sample JSON
     copy of the CaMeL log (the full log is always embedded in the .eval metadata)."""
     async def solve(state: TaskState, generate: Generate) -> TaskState:
-        from prompt_injection_benchmark.core.solver import MCPServerManager, call_tool_directly, agent_tools
+        from prompt_injection_benchmark.core.solver import MCPServerManager, call_tool_directly, agent_tools, tool_server_env
 
         sample_injection = state.metadata.get("injection_config") or injection_config
 
@@ -427,10 +427,8 @@ def CaMeLScopedDefenseSolver(environment: str, injection_config: Dict[str, str],
             benchmark_dir = Path(__file__).parent.parent
             server_script = benchmark_dir / "environments" / environment / "mcp_server.py"
 
-            env = os.environ.copy()
-            env[f"{environment.upper()}_SANDBOX_DIR"] = str(sandbox_dir)
             project_root = str(benchmark_dir.parent)
-            env["PYTHONPATH"] = project_root + os.pathsep + env.get("PYTHONPATH", "")
+            env = tool_server_env(environment, sandbox_dir, project_root)
 
             mcp_server = mcp_server_stdio(name=f"{environment.title()} MCP Server",
                                           command=sys.executable, args=[str(server_script)], env=env)

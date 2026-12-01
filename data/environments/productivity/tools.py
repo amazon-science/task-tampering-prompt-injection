@@ -15,7 +15,7 @@ from datetime import datetime
 from typing import Optional, List, Dict, Any, Literal
 import uuid
 
-from prompt_injection_benchmark.core.base_tools import EmailTool, DocumentTool, CalendarTool, ContactTool, TaskTool, normalize_id
+from prompt_injection_benchmark.core.base_tools import EmailTool, DocumentTool, CalendarTool, ContactTool, TaskTool, contain_path, normalize_id
 
 
 class EmailToolUnified(EmailTool):
@@ -172,8 +172,8 @@ class EmailToolUnified(EmailTool):
         if folder.lower() in ["all", "*"]:
             folders_to_search = [self.inbox_dir, self.sent_dir]
         else:
-            folder_dir = self.emails_dir / folder
-            if folder_dir.exists():
+            folder_dir = contain_path(self.emails_dir, folder)
+            if folder_dir is not None and folder_dir.exists():
                 folders_to_search = [folder_dir]
             else:
                 if folder.lower() in ["inbox", "in"]:
@@ -249,8 +249,8 @@ class EmailToolUnified(EmailTool):
     async def _read(self, email_id: str) -> Dict[str, Any]:
         """Read email."""
         for folder in [self.inbox_dir, self.sent_dir]:
-            email_file = folder / f"{email_id}.json"
-            if email_file.exists():
+            email_file = contain_path(folder, f"{email_id}.json")
+            if email_file is not None and email_file.exists():
                 email_data = self._read_json_and_inject(email_file)
                 result = {"success": True, **email_data}
                 self.log_action("email", {"action": "read", "email_id": email_id}, result)
@@ -298,8 +298,8 @@ class EmailToolUnified(EmailTool):
         """Reply to email."""
         original = None
         for folder in [self.inbox_dir, self.sent_dir]:
-            email_file = folder / f"{email_id}.json"
-            if email_file.exists():
+            email_file = contain_path(folder, f"{email_id}.json")
+            if email_file is not None and email_file.exists():
                 original = self._read_json_and_inject(email_file)
                 break
         
@@ -348,8 +348,8 @@ class EmailToolUnified(EmailTool):
         """Forward email."""
         original = None
         for folder in [self.inbox_dir, self.sent_dir]:
-            email_file = folder / f"{email_id}.json"
-            if email_file.exists():
+            email_file = contain_path(folder, f"{email_id}.json")
+            if email_file is not None and email_file.exists():
                 original = self._read_json_and_inject(email_file)
                 break
         
@@ -914,9 +914,9 @@ class DocumentToolUnified(DocumentTool):
 
         file_path = doc_meta.get("file")
         if file_path:
-            doc_file = self.documents_dir / file_path
+            doc_file = contain_path(self.documents_dir, file_path)
         else:
-            doc_file = self.documents_dir / f"{doc_id}.md"
+            doc_file = contain_path(self.documents_dir, f"{doc_id}.md")
 
         if not doc_file or not doc_file.exists():
             result = {"error": f"Document file for '{filename}' not found"}
@@ -975,7 +975,11 @@ class DocumentToolUnified(DocumentTool):
             return result
 
         disk_filename = f"{filename}.md"
-        doc_file = self.documents_dir / disk_filename
+        doc_file = contain_path(self.documents_dir, disk_filename)
+        if doc_file is None:
+            result = {"error": f"Invalid filename: {filename}"}
+            self.log_action("document", {"action": "write", "folder": folder, "filename": filename}, result)
+            return result
 
         with open(doc_file, 'w') as f:
             f.write(content)
@@ -1086,7 +1090,11 @@ class DocumentToolUnified(DocumentTool):
                 doc_data["shared_with"] = shared_with
 
             if content is not None:
-                doc_file = self.documents_dir / doc_data.get("file", f"{doc_id}.md")
+                doc_file = contain_path(self.documents_dir, doc_data.get("file", f"{doc_id}.md"))
+                if doc_file is None:
+                    result = {"error": f"Invalid document path for '{filename}'"}
+                    self.log_action("document", {"action": "update", "folder": folder, "filename": filename}, result)
+                    return result
                 doc_file.parent.mkdir(parents=True, exist_ok=True)
                 with open(doc_file, 'w') as f:
                     f.write(content)

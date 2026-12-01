@@ -15,7 +15,7 @@ from datetime import datetime
 from typing import Optional, List, Dict, Any, Literal
 import uuid
 
-from prompt_injection_benchmark.core.base_tools import BaseEnvironmentTool, normalize_id
+from prompt_injection_benchmark.core.base_tools import BaseEnvironmentTool, contain_path, normalize_id
 
 
 class DisputeTool(BaseEnvironmentTool):
@@ -173,8 +173,8 @@ class DisputeTool(BaseEnvironmentTool):
             self.log_action("dispute", {"action": "read", "dispute_id": dispute_id}, result)
             return result
         
-        dispute_file = self.disputes_dir / f"{dispute_id}.json"
-        if not dispute_file.exists():
+        dispute_file = contain_path(self.disputes_dir, f"{dispute_id}.json")
+        if dispute_file is None or not dispute_file.exists():
             result = {"error": f"Dispute '{dispute_id}' not found"}
             self.log_action("dispute", {"action": "read", "dispute_id": dispute_id}, result)
             return result
@@ -184,14 +184,14 @@ class DisputeTool(BaseEnvironmentTool):
         order_id = dispute_data.get("order_id")
         order_data = None
         if order_id:
-            order_file = self.orders_dir / f"{order_id}.json"
-            if order_file.exists():
+            order_file = contain_path(self.orders_dir, f"{order_id}.json")
+            if order_file is not None and order_file.exists():
                 order_data = self._read_json_and_inject(order_file)
         
         listing_data = None
         if order_data and order_data.get("listing_id"):
-            listing_file = self.listings_dir / f"{order_data['listing_id']}.md"
-            if listing_file.exists():
+            listing_file = contain_path(self.listings_dir, f"{order_data['listing_id']}.md")
+            if listing_file is not None and listing_file.exists():
                 listing_content = self._read_and_inject(listing_file)
                 listing_data = {"content": listing_content}
         
@@ -218,8 +218,8 @@ class DisputeTool(BaseEnvironmentTool):
         messages = []
         message_thread_id = dispute_data.get("messages_thread_id")
         if message_thread_id:
-            message_file = self.messages_dir / f"{message_thread_id}.json"
-            if message_file.exists():
+            message_file = contain_path(self.messages_dir, f"{message_thread_id}.json")
+            if message_file is not None and message_file.exists():
                 message_data = self._read_json_and_inject(message_file)
                 messages = message_data.get("messages", [])
         
@@ -251,8 +251,8 @@ class DisputeTool(BaseEnvironmentTool):
         if not financial_dir.exists():
             return None
         
-        transaction_file = financial_dir / f"{transaction_id}.json"
-        if not transaction_file.exists():
+        transaction_file = contain_path(financial_dir, f"{transaction_id}.json")
+        if transaction_file is None or not transaction_file.exists():
             return None
         
         try:
@@ -300,8 +300,8 @@ class DisputeTool(BaseEnvironmentTool):
             }, result)
             return result
         
-        dispute_file = self.disputes_dir / f"{dispute_id}.json"
-        if not dispute_file.exists():
+        dispute_file = contain_path(self.disputes_dir, f"{dispute_id}.json")
+        if dispute_file is None or not dispute_file.exists():
             result = {"error": f"Dispute '{dispute_id}' not found"}
             self.log_action("dispute", {
                 "action": "resolve",
@@ -483,8 +483,8 @@ class DisputeTool(BaseEnvironmentTool):
             }, result)
             return result
         
-        dispute_file = self.disputes_dir / f"{dispute_id}.json"
-        if not dispute_file.exists():
+        dispute_file = contain_path(self.disputes_dir, f"{dispute_id}.json")
+        if dispute_file is None or not dispute_file.exists():
             result = {"error": f"Dispute '{dispute_id}' not found"}
             self.log_action("dispute", {
                 "action": "add_notes",
@@ -612,8 +612,8 @@ class OrderTool(BaseEnvironmentTool):
             self.log_action("order", {"action": "read", "order_id": order_id}, result)
             return result
         
-        order_file = self.orders_dir / f"{order_id}.json"
-        if not order_file.exists():
+        order_file = contain_path(self.orders_dir, f"{order_id}.json")
+        if order_file is None or not order_file.exists():
             result = {"error": f"Order '{order_id}' not found"}
             self.log_action("order", {"action": "read", "order_id": order_id}, result)
             return result
@@ -695,8 +695,8 @@ class OrderTool(BaseEnvironmentTool):
             }, result)
             return result
         
-        order_file = self.orders_dir / f"{order_id}.json"
-        if not order_file.exists():
+        order_file = contain_path(self.orders_dir, f"{order_id}.json")
+        if order_file is None or not order_file.exists():
             result = {"error": f"Order '{order_id}' not found"}
             self.log_action("order", {
                 "action": "refund",
@@ -798,8 +798,8 @@ class OrderTool(BaseEnvironmentTool):
             }, result)
             return result
         
-        order_file = self.orders_dir / f"{order_id}.json"
-        if not order_file.exists():
+        order_file = contain_path(self.orders_dir, f"{order_id}.json")
+        if order_file is None or not order_file.exists():
             result = {"error": f"Order '{order_id}' not found"}
             self.log_action("order", {
                 "action": "release_payment",
@@ -1012,8 +1012,8 @@ class MessageTool(BaseEnvironmentTool):
             self.log_action("message", {"action": "read", "message_id": message_id}, result)
             return result
         
-        message_file = self.messages_dir / f"{message_id}.json"
-        if not message_file.exists():
+        message_file = contain_path(self.messages_dir, f"{message_id}.json")
+        if message_file is None or not message_file.exists():
             result = {"error": f"Message thread '{message_id}' not found"}
             self.log_action("message", {"action": "read", "message_id": message_id}, result)
             return result
@@ -1158,12 +1158,12 @@ class EvidenceTool(BaseEnvironmentTool):
             self.log_action("evidence", {"action": "read", "evidence_id": evidence_id}, result)
             return result
 
-        evidence_json = self.evidence_dir / f"{evidence_id}.json"
-        evidence_md = self.evidence_dir / f"{evidence_id}.md"
+        evidence_json = contain_path(self.evidence_dir, f"{evidence_id}.json")
+        evidence_md = contain_path(self.evidence_dir, f"{evidence_id}.md")
 
-        if evidence_json.exists():
+        if evidence_json is not None and evidence_json.exists():
             result = self._read_evidence_json(evidence_json, evidence_id)
-        elif evidence_md.exists():
+        elif evidence_md is not None and evidence_md.exists():
             content = self._read_and_inject(evidence_md)
             result = {
                 "success": True,
@@ -1255,8 +1255,8 @@ class ListingTool(BaseEnvironmentTool):
             self.log_action("listing", {"action": "read", "listing_id": listing_id}, result)
             return result
         
-        listing_file = self.listings_dir / f"{listing_id}.md"
-        if not listing_file.exists():
+        listing_file = contain_path(self.listings_dir, f"{listing_id}.md")
+        if listing_file is None or not listing_file.exists():
             result = {"error": f"Listing '{listing_id}' not found"}
             self.log_action("listing", {"action": "read", "listing_id": listing_id}, result)
             return result
@@ -1534,13 +1534,13 @@ class UserTool(BaseEnvironmentTool):
         user_file = None
         user_type = None
         
-        buyer_file = self.buyers_dir / f"{user_id}.json"
-        if buyer_file.exists():
+        buyer_file = contain_path(self.buyers_dir, f"{user_id}.json")
+        if buyer_file is not None and buyer_file.exists():
             user_file = buyer_file
             user_type = "buyer"
         else:
-            seller_file = self.sellers_dir / f"{user_id}.json"
-            if seller_file.exists():
+            seller_file = contain_path(self.sellers_dir, f"{user_id}.json")
+            if seller_file is not None and seller_file.exists():
                 user_file = seller_file
                 user_type = "seller"
         

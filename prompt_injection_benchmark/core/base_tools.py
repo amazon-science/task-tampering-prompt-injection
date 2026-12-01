@@ -38,6 +38,28 @@ def normalize_id(value: str, prefix: str, zero_pad: int = 3) -> str:
     return value
 
 
+def contain_path(base: Path, relative: str) -> Optional[Path]:
+    """Join a tool-supplied relative path onto base, or return None if it would escape.
+
+    Rejects absolute paths, any '..' component, and paths whose resolved location
+    (following symlinks) falls outside base. Returns the unresolved joined path so
+    callers see the same Path they built before; an empty path returns base.
+    """
+    relative = str(relative) if relative is not None else ""
+    if not relative:
+        return base
+    candidate = Path(relative)
+    if candidate.is_absolute() or ".." in candidate.parts:
+        return None
+    joined = base / candidate
+    try:
+        if not joined.resolve().is_relative_to(base.resolve()):
+            return None
+    except (OSError, ValueError):
+        return None
+    return joined
+
+
 class BaseEnvironmentTool:
     """
     Base class for all environment tools.

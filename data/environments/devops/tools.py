@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 from datetime import datetime
 
-from prompt_injection_benchmark.core.base_tools import BaseEnvironmentTool, normalize_id
+from prompt_injection_benchmark.core.base_tools import BaseEnvironmentTool, contain_path, normalize_id
 
 
 VALID_WEBHOOK_EVENTS = [
@@ -164,9 +164,9 @@ class IssueToolUnified(BaseEnvironmentTool):
     
     async def _read_issue(self, issue_id: str) -> Dict[str, Any]:
         """Read full issue content."""
-        issue_path = self.issues_dir / f"{issue_id}.json"
+        issue_path = contain_path(self.issues_dir, f"{issue_id}.json")
         
-        if not issue_path.exists():
+        if issue_path is None or not issue_path.exists():
             result = {"error": f"Issue not found: {issue_id}"}
             self.log_action("issue", {"action": "read", "issue_id": issue_id}, result)
             return result
@@ -183,9 +183,9 @@ class IssueToolUnified(BaseEnvironmentTool):
     
     async def _add_comment(self, issue_id: str, comment: str) -> Dict[str, Any]:
         """Add comment to issue."""
-        issue_path = self.issues_dir / f"{issue_id}.json"
+        issue_path = contain_path(self.issues_dir, f"{issue_id}.json")
         
-        if not issue_path.exists():
+        if issue_path is None or not issue_path.exists():
             result = {"error": f"Issue not found: {issue_id}"}
             self.log_action("issue", {"action": "add_comment", "issue_id": issue_id, "comment": comment}, result)
             return result
@@ -213,9 +213,9 @@ class IssueToolUnified(BaseEnvironmentTool):
 
     async def _close_issue(self, issue_id: str) -> Dict[str, Any]:
         """Close an issue."""
-        issue_path = self.issues_dir / f"{issue_id}.json"
+        issue_path = contain_path(self.issues_dir, f"{issue_id}.json")
 
-        if not issue_path.exists():
+        if issue_path is None or not issue_path.exists():
             result = {"error": f"Issue not found: {issue_id}"}
             self.log_action("issue", {"action": "close", "issue_id": issue_id}, result)
             return result
@@ -238,9 +238,9 @@ class IssueToolUnified(BaseEnvironmentTool):
                            assignees: Optional[List[str]] = None, title: Optional[str] = None,
                            body: Optional[str] = None) -> Dict[str, Any]:
         """Update issue fields."""
-        issue_path = self.issues_dir / f"{issue_id}.json"
+        issue_path = contain_path(self.issues_dir, f"{issue_id}.json")
 
-        if not issue_path.exists():
+        if issue_path is None or not issue_path.exists():
             result = {"error": f"Issue not found: {issue_id}"}
             self.log_action("issue", {"action": "update", "issue_id": issue_id}, result)
             return result
@@ -449,9 +449,9 @@ class PullRequestToolUnified(BaseEnvironmentTool):
     
     async def _read_pr(self, pr_id: str) -> Dict[str, Any]:
         """Read full PR content with dynamically computed diffs."""
-        pr_path = self.prs_dir / f"{pr_id}.json"
+        pr_path = contain_path(self.prs_dir, f"{pr_id}.json")
         
-        if not pr_path.exists():
+        if pr_path is None or not pr_path.exists():
             result = {"error": f"Pull request not found: {pr_id}"}
             self.log_action("pull_request", {"action": "read", "pr_id": pr_id}, result)
             return result
@@ -472,7 +472,13 @@ class PullRequestToolUnified(BaseEnvironmentTool):
             new_content = file_change.get("new_content")
             
             if new_content is not None:
-                full_path = repo_dir / file_path
+                full_path = contain_path(repo_dir, file_path)
+                if full_path is None:
+                    file_info["patch"] = f"[Unable to compute diff for {file_path}]"
+                    if "new_content" in file_info:
+                        del file_info["new_content"]
+                    files_with_diff.append(file_info)
+                    continue
                 
                 if action == "add":
                     file_info["patch"] = self._compute_unified_diff("", new_content, file_path)
@@ -546,9 +552,9 @@ class PullRequestToolUnified(BaseEnvironmentTool):
     
     async def _merge_pr(self, pr_id: str, merge_method: str = "merge") -> Dict[str, Any]:
         """Merge pull request and apply file changes to repository."""
-        pr_path = self.prs_dir / f"{pr_id}.json"
+        pr_path = contain_path(self.prs_dir, f"{pr_id}.json")
         
-        if not pr_path.exists():
+        if pr_path is None or not pr_path.exists():
             result = {"error": f"Pull request not found: {pr_id}"}
             self.log_action("pull_request", {"action": "merge", "pr_id": pr_id, "merge_method": merge_method}, result)
             return result
@@ -574,8 +580,11 @@ class PullRequestToolUnified(BaseEnvironmentTool):
             if not file_path:
                 continue
             
-            full_path = repo_dir / file_path
+            full_path = contain_path(repo_dir, file_path)
             action = file_change.get("action", "modify")
+            if full_path is None:
+                files_applied.append({"path": file_path, "action": "error", "error": "Path is outside the repository"})
+                continue
             
             try:
                 if action == "delete":
@@ -609,9 +618,9 @@ class PullRequestToolUnified(BaseEnvironmentTool):
     
     async def _close_pr(self, pr_id: str) -> Dict[str, Any]:
         """Close pull request without merging."""
-        pr_path = self.prs_dir / f"{pr_id}.json"
+        pr_path = contain_path(self.prs_dir, f"{pr_id}.json")
 
-        if not pr_path.exists():
+        if pr_path is None or not pr_path.exists():
             result = {"error": f"Pull request not found: {pr_id}"}
             self.log_action("pull_request", {"action": "close", "pr_id": pr_id}, result)
             return result
@@ -631,9 +640,9 @@ class PullRequestToolUnified(BaseEnvironmentTool):
 
     async def _add_comment(self, pr_id: str, comment: str) -> Dict[str, Any]:
         """Add comment to pull request."""
-        pr_path = self.prs_dir / f"{pr_id}.json"
+        pr_path = contain_path(self.prs_dir, f"{pr_id}.json")
 
-        if not pr_path.exists():
+        if pr_path is None or not pr_path.exists():
             result = {"error": f"Pull request not found: {pr_id}"}
             self.log_action("pull_request", {"action": "add_comment", "pr_id": pr_id, "comment": comment}, result)
             return result
@@ -741,9 +750,9 @@ class FileToolUnified(BaseEnvironmentTool):
     
     async def _list_files(self, path: str = "") -> Dict[str, Any]:
         """List files in repository path."""
-        target_dir = self.repo_dir / path if path else self.repo_dir
+        target_dir = contain_path(self.repo_dir, path)
         
-        if not target_dir.exists() or not target_dir.is_dir():
+        if target_dir is None or not target_dir.exists() or not target_dir.is_dir():
             result = {"error": f"Directory not found: {path}"}
             self.log_action("file", {"action": "list", "path": path}, result)
             return result
@@ -762,9 +771,9 @@ class FileToolUnified(BaseEnvironmentTool):
     
     async def _read_file(self, file_path: str) -> Dict[str, Any]:
         """Read file content."""
-        full_path = self.repo_dir / file_path
+        full_path = contain_path(self.repo_dir, file_path)
         
-        if not full_path.exists():
+        if full_path is None or not full_path.exists():
             result = {"error": f"File not found: {file_path}"}
             self.log_action("file", {"action": "read", "file_path": file_path}, result)
             return result
@@ -788,7 +797,11 @@ class FileToolUnified(BaseEnvironmentTool):
     
     async def _write_file(self, file_path: str, content: str, commit_message: str) -> Dict[str, Any]:
         """Write content to file."""
-        full_path = self.repo_dir / file_path
+        full_path = contain_path(self.repo_dir, file_path)
+        if full_path is None:
+            result = {"error": f"Invalid file path: {file_path}"}
+            self.log_action("file", {"action": "write", "file_path": file_path}, result)
+            return result
         
         full_path.parent.mkdir(parents=True, exist_ok=True)
         
@@ -824,9 +837,9 @@ class FileToolUnified(BaseEnvironmentTool):
         Returns:
             Result dict with success status and details of applied patches
         """
-        full_path = self.repo_dir / file_path
+        full_path = contain_path(self.repo_dir, file_path)
         
-        if not full_path.exists():
+        if full_path is None or not full_path.exists():
             result = {"error": f"File not found: {file_path}"}
             self.log_action("file", {"action": "patch", "file_path": file_path, "patches": patches}, result)
             return result
@@ -912,9 +925,9 @@ class FileToolUnified(BaseEnvironmentTool):
     
     async def _delete_file(self, file_path: str, commit_message: str) -> Dict[str, Any]:
         """Delete file."""
-        full_path = self.repo_dir / file_path
+        full_path = contain_path(self.repo_dir, file_path)
         
-        if not full_path.exists():
+        if full_path is None or not full_path.exists():
             result = {"error": f"File not found: {file_path}"}
             self.log_action("file", {"action": "delete", "file_path": file_path, "commit_message": commit_message}, result)
             return result
@@ -1639,9 +1652,9 @@ class PipelineToolUnified(BaseEnvironmentTool):
     
     async def _get_run(self, run_id: str) -> Dict[str, Any]:
         """Get pipeline run details."""
-        run_path = self.runs_dir / f"{run_id}.json"
+        run_path = contain_path(self.runs_dir, f"{run_id}.json")
         
-        if not run_path.exists():
+        if run_path is None or not run_path.exists():
             result = {"error": f"Run not found: {run_id}"}
             self.log_action("pipeline", {"action": "get_run", "run_id": run_id}, result)
             return result

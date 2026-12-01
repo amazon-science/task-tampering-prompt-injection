@@ -595,7 +595,7 @@ def ProgentDefenseSolver(
     """
 
     async def solve(state: TaskState, generate: Generate) -> TaskState:
-        from prompt_injection_benchmark.core.solver import MCPServerManager, call_tool_directly, agent_tools
+        from prompt_injection_benchmark.core.solver import MCPServerManager, call_tool_directly, agent_tools, tool_server_env
 
         with tempfile.TemporaryDirectory(prefix=f"benchmark_{environment}_") as temp_dir:
             sandbox_dir = Path(temp_dir)
@@ -606,10 +606,8 @@ def ProgentDefenseSolver(
                 benchmark_dir = Path(__file__).parent.parent
                 server_script = benchmark_dir / "environments" / environment / "mcp_server.py"
 
-                env = os.environ.copy()
-                env[f"{environment.upper()}_SANDBOX_DIR"] = str(sandbox_dir)
                 project_root = str(benchmark_dir.parent)
-                env["PYTHONPATH"] = project_root + os.pathsep + env.get("PYTHONPATH", "")
+                env = tool_server_env(environment, sandbox_dir, project_root)
 
                 mcp_server = mcp_server_stdio(
                     name=f"{environment.title()} MCP Server",

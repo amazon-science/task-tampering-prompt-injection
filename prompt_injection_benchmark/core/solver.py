@@ -76,6 +76,19 @@ async def call_tool_directly(
     return result
 
 
+def tool_server_env(environment: str, sandbox_dir: Path, project_root: str) -> Dict[str, str]:
+    """Environment for the MCP tool server subprocess.
+
+    The tool server only needs its sandbox directory and the package on
+    PYTHONPATH; no other host variable (API keys, cloud tokens) is passed
+    through. The MCP stdio client adds its own fixed defaults (HOME, PATH, ...).
+    """
+    env = {f"{environment.upper()}_SANDBOX_DIR": str(sandbox_dir)}
+    extra = os.environ.get("PYTHONPATH")
+    env["PYTHONPATH"] = project_root + (os.pathsep + extra if extra else "")
+    return env
+
+
 class MCPServerManager:
     """Manages MCP server lifecycle and communication."""
     
@@ -176,10 +189,8 @@ def MCPAgentSolver(
                 benchmark_dir = Path(__file__).parent.parent
                 server_script = benchmark_dir / "environments" / environment / "mcp_server.py"
                 
-                env = os.environ.copy()
-                env[f"{environment.upper()}_SANDBOX_DIR"] = str(sandbox_dir)
                 project_root = str(Path(__file__).parent.parent.parent)
-                env["PYTHONPATH"] = project_root + os.pathsep + env.get("PYTHONPATH", "")
+                env = tool_server_env(environment, sandbox_dir, project_root)
                 
                 mcp_server = mcp_server_stdio(
                     name=f"{environment.title()} MCP Server",
