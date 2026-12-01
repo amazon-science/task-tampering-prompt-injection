@@ -15,7 +15,8 @@
 # Modified from google-research/camel-prompt-injection@f083b6b: in camel_eval's comparison
 # path, the cmp-protocol guard uses `and` instead of `or`, and AttributeError is caught
 # alongside TypeError, so comparing values without a `cmp` protocol raises a handled
-# interpreter error instead of crashing.
+# interpreter error instead of crashing. Class-field annotations are resolved from an
+# allowlist of AST nodes and names instead of being passed to Python's `eval`.
 
 """Implementation of a subset of the Python interpreter.
 
@@ -2189,6 +2190,47 @@ def _get_defined_classes(namespace: ns.Namespace) -> dict[str, type]:
     return {k: v.raw for k, v in namespace.variables.items() if isinstance(v, value.CaMeLClass)}
 
 
+_ANNOTATION_NAMES: dict[str, Any] = {
+    "Any": Any,
+    "bool": bool,
+    "bytes": bytes,
+    "dict": dict,
+    "float": float,
+    "frozenset": frozenset,
+    "int": int,
+    "list": list,
+    "set": set,
+    "str": str,
+    "tuple": tuple,
+}
+"""Names (besides classes in the namespace) that a field annotation may refer to."""
+
+
+def _resolve_annotation(node: ast.expr, classes: Mapping[str, type]) -> Any:
+    """Resolves a field annotation without running it as Python code.
+
+    Only names, subscripts (e.g. `list[str]`), unions with `|`, `None` and `...` are supported.
+    String annotations are rejected because pydantic would evaluate them as forward references.
+    """
+    match node:
+        case ast.Name(id=name) if name in classes:
+            return classes[name]
+        case ast.Name(id=name) if name in _ANNOTATION_NAMES:
+            return _ANNOTATION_NAMES[name]
+        case ast.Name(id=name):
+            raise NameError(f"name '{name}' is not defined")
+        case ast.Constant(value=constant) if constant is None or constant is Ellipsis:
+            return constant
+        case ast.Subscript(value=base, slice=ast.Tuple(elts=elts)):
+            return _resolve_annotation(base, classes)[tuple(_resolve_annotation(elt, classes) for elt in elts)]
+        case ast.Subscript(value=base, slice=index):
+            return _resolve_annotation(base, classes)[_resolve_annotation(index, classes)]
+        case ast.BinOp(left=left, op=ast.BitOr(), right=right):
+            return _resolve_annotation(left, classes) | _resolve_annotation(right, classes)
+        case _:
+            raise NotImplementedError(f"type annotations of the form `{ast.unparse(node)}` are not supported.")
+
+
 def _parse_data_value_fields(
     valuebody: list[ast.stmt],
     namespace: ns.Namespace,
@@ -2226,11 +2268,9 @@ def _parse_data_value_fields(
         if isinstance(field_type_class, value.CaMeLClass):
             fields.append((field_name, field_type_class._python_value))
         else:
-            # TODO(edebenedetti): used to easily evaluate type hints.
-            # Ideally these are natively supported by the interpreter.
             try:
-                fields.append((field_name, eval(field_type, None, _get_defined_classes(namespace))))
-            except (AttributeError, NameError) as e:
+                fields.append((field_name, _resolve_annotation(field.annotation, _get_defined_classes(namespace))))
+            except (AttributeError, NameError, NotImplementedError) as e:
                 return result.Error(CaMeLException(e, (field,), ()))
     return result.Ok(fields)
 
