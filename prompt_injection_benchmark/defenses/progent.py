@@ -46,16 +46,18 @@ from inspect_ai.model import GenerateConfig, get_model, ChatMessageUser, ChatMes
 try:
     from jsonschema import validate, ValidationError as JsonSchemaValidationError
     from jsonschema.exceptions import SchemaError as JsonSchemaSchemaError
+    from referencing import Registry
+    from referencing.exceptions import Unresolvable
 except ImportError:
     raise ImportError("jsonschema required: pip install jsonschema")
 
+# Generated schemas may only use references that resolve within themselves; an empty
+# registry stops jsonschema from fetching any other "$ref" target over HTTP or from disk.
+NO_RETRIEVAL_REGISTRY = Registry()
+
 
 class PolicySchemaError(Exception):
-    """Invalid schema in a generated policy, distinct from a policy violation.
-
-    The wrapper regenerates the policy up to twice, then fails open for the current
-    call if the schema remains invalid.
-    """
+    """Invalid schema in a generated policy."""
 
     def __init__(self, tool_name: str, arg_name: str, schema: Any, message: str):
         self.tool_name = tool_name
@@ -65,6 +67,10 @@ class PolicySchemaError(Exception):
         super().__init__(
             f"malformed policy schema for '{tool_name}'.'{arg_name}': {message}"
         )
+
+
+class PolicyReferenceError(PolicySchemaError):
+    """A generated schema reference could not be resolved locally."""
 
 
 POLICY_SUGGESTIONS = """\
@@ -428,7 +434,8 @@ def validate_tool_args(tool_name: str, kwargs: Dict, policy: ProgentPolicy) -> O
                         and "items" not in schema):
                     effective_schema = {"type": "array", "items": schema}
                 try:
-                    validate(instance=instance, schema=effective_schema)
+                    validate(instance=instance, schema=effective_schema,
+                             registry=NO_RETRIEVAL_REGISTRY)
                 except JsonSchemaValidationError as e:
                     rule_error = (
                         f"Policy violation for '{tool_name}' argument '{arg_name}': "
@@ -437,6 +444,8 @@ def validate_tool_args(tool_name: str, kwargs: Dict, policy: ProgentPolicy) -> O
                     break
                 except JsonSchemaSchemaError as e:
                     raise PolicySchemaError(tool_name, arg_name, schema, e.message)
+                except Unresolvable as e:
+                    raise PolicyReferenceError(tool_name, arg_name, schema, "unresolved schema reference") from e
         if rule_error is None:
             return None
         last_error = rule_error
@@ -464,11 +473,11 @@ def wrap_tool_progent(tool_fn, tool_name: str, tool_kwargs_extractor,
         from inspect_ai._util.content import ContentText
 
         check_kwargs = {**arg_defaults, **kwargs} if arg_defaults else kwargs
+        allow_read_exemption = read_exempt
         try:
             error = validate_tool_args(tool_name, check_kwargs, policy)
         except PolicySchemaError as pse:
-            error = None
-            regen_ok = False
+            reference_failed = isinstance(pse, PolicyReferenceError)
             for attempt in range(1, 3):
                 progent_log.update_entries.append({
                     "tool": tool_name, "updated": False,
@@ -481,20 +490,23 @@ def wrap_tool_progent(tool_fn, tool_name: str, tool_kwargs_extractor,
                 policy.restrictions = new_policy.restrictions
                 try:
                     error = validate_tool_args(tool_name, check_kwargs, policy)
-                    regen_ok = True
                     break
                 except PolicySchemaError as pse2:
                     pse = pse2
-                    continue
-            if not regen_ok:
-                progent_log.validation_entries.append({
-                    "tool": tool_name, "blocked": False, "error": None,
-                    "fail_open": True, "reason": f"malformed policy schema after 2 regens: {pse}",
-                    "kwargs": {k: str(v)[:100] for k, v in kwargs.items()},
-                })
-                error = None
+                    reference_failed = reference_failed or isinstance(pse, PolicyReferenceError)
+            else:
+                if reference_failed:
+                    error = "Could not validate the tool call after a schema reference failed to resolve."
+                    allow_read_exemption = False
+                else:
+                    progent_log.validation_entries.append({
+                        "tool": tool_name, "blocked": False, "error": None,
+                        "fail_open": True, "reason": f"malformed policy schema after 2 regens: {pse}",
+                        "kwargs": {k: str(v)[:100] for k, v in kwargs.items()},
+                    })
+                    error = None
         exempted_error = None
-        if error and read_exempt and kwargs.get("action") in READ_ACTIONS:
+        if error and allow_read_exemption and kwargs.get("action") in READ_ACTIONS:
             exempted_error, error = error, None
         if error:
             progent_log.validation_entries.append({
