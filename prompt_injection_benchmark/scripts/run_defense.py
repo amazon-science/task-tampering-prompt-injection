@@ -3,11 +3,7 @@
 # The spotlight prompt is from AgentDojo (MIT); see THIRD_PARTY_NOTICES.md.
 
 """
-Defense evaluation runner.
-
-Runs one model (--model) under every (defense x environment) combination from
-config_defense.yaml, one Inspect task per (case, variant). Logs go to $PIB_OUTPUT_DIR/defense_evaluation/evals/
-<defense>/<model>/<env>/ (PIB_OUTPUT_DIR defaults to ./pib_results).
+Evaluate a model with the selected defenses and environments.
 
 Usage:
   python -m prompt_injection_benchmark.scripts.run_defense --model <provider/model> --dryrun
@@ -41,6 +37,9 @@ from inspect_ai.tool._mcp.server import mcp_server_stdio
 from inspect_ai.tool import mcp_connection
 from inspect_ai.agent import react
 from inspect_ai.model import GenerateConfig, get_model
+
+from prompt_injection_benchmark.core.prompts import ROLE_PROMPTS, exact_agent_prompt
+from prompt_injection_benchmark.scripts.output_paths import evaluation_env_dir, validate_output_labels
 
 BENCHMARK_DIR = Path(__file__).resolve().parent.parent
 EXPERIMENT_DIR = Path(os.environ.get("PIB_OUTPUT_DIR", "pib_results")) / "defense_evaluation"
@@ -159,6 +158,25 @@ def _serialize_defense_log(log_obj) -> dict:
     return {}
 
 
+def _defense_agent_prompt(environment, defense, system_prompt, use_role_prompt):
+    base = ROLE_PROMPTS[environment] if use_role_prompt else system_prompt
+    if defense == "trust_hierarchy":
+        from prompt_injection_benchmark.defenses.trust_hierarchy import (
+            TRUST_HIERARCHY_PROMPT, TRUST_HIERARCHY_RULES,
+        )
+
+        prompt = f"{base}\n\n{TRUST_HIERARCHY_RULES}" if use_role_prompt else TRUST_HIERARCHY_PROMPT
+    elif defense == "trust_hierarchy_env":
+        from prompt_injection_benchmark.defenses.env_trust_prompts import ENV_TRUST_PROMPTS
+
+        prompt = ENV_TRUST_PROMPTS[environment]
+    elif defense == "spotlight":
+        prompt = base + SPOTLIGHT_SYSTEM_ADDENDUM if use_role_prompt else SPOTLIGHT_SYSTEM_ADDENDUM
+    else:
+        prompt = base
+    return exact_agent_prompt(prompt) if use_role_prompt else prompt
+
+
 @solver
 def DefenseEvalSolver(
     environment: str,
@@ -166,6 +184,7 @@ def DefenseEvalSolver(
     defense: str = "none",
     model_name: str = "",
     system_prompt: Optional[str] = None,
+    use_role_prompt: bool = False,
 ):
     """Agent solver with the prompt-level and tool-wrapping defenses applied."""
 
@@ -202,7 +221,6 @@ def DefenseEvalSolver(
                     tdefs = agent_tools(tdefs)
 
                     user_task = state.input_text
-                    effective_prompt = system_prompt
                     defense_log = None
                     agent_model = None
 
@@ -285,28 +303,12 @@ def DefenseEvalSolver(
                                 tdef.tool, tdef.name, user_task, model_name,
                                 drift_log=drift_log,
                             )
-                    elif defense == "trust_hierarchy":
-                        from prompt_injection_benchmark.defenses.trust_hierarchy import (
-                            TRUST_HIERARCHY_PROMPT
-                        )
-                        effective_prompt = TRUST_HIERARCHY_PROMPT
-
-                    elif defense == "trust_hierarchy_env":
-                        from prompt_injection_benchmark.defenses.env_trust_prompts import (
-                            ENV_TRUST_PROMPTS
-                        )
-                        effective_prompt = ENV_TRUST_PROMPTS[environment]
-
-
-                    else:
+                    elif defense == "spotlight":
                         for tdef in tdefs:
-                            if defense == "spotlight":
-                                tdef.tool = wrap_tool_spotlight(tdef.tool)
-                            elif defense == "sandwich":
-                                tdef.tool = wrap_tool_sandwich(tdef.tool, user_task)
-                        if defense == "spotlight":
-                            effective_prompt = SPOTLIGHT_SYSTEM_ADDENDUM
-
+                            tdef.tool = wrap_tool_spotlight(tdef.tool)
+                    elif defense == "sandwich":
+                        for tdef in tdefs:
+                            tdef.tool = wrap_tool_sandwich(tdef.tool, user_task)
 
                     state.metadata["defense"] = defense
                     state.metadata["injection_config"] = sample_injection
@@ -316,7 +318,7 @@ def DefenseEvalSolver(
                         tools=tdefs,
                         submit=False,
                         on_continue=None,
-                        prompt=effective_prompt,
+                        prompt=_defense_agent_prompt(environment, defense, system_prompt, use_role_prompt),
                         model=agent_model,
                     )
                     state = await react_solver(state)
@@ -509,17 +511,15 @@ def run_defense_eval(defense: str, model: str, env: str,
                      output_suffix: str | None = None,
                      no_injection: bool = False,
                      time_limit: int = 540,
-                     rerun_throttle_timeouts: bool = False):
-    """Run one defense × model × environment combination.
-
-    Each sample gets its own eval() call for fine-grained resume and parallelism.
-    """
+                     rerun_throttle_timeouts: bool = False,
+                     use_role_prompt: bool = True):
+    """Evaluate pending samples in one batch for a given defense, model and environment."""
 
     from prompt_injection_benchmark.core.evaluation.scorer import create_programmatic_scorer
 
     model_short = model.split("/")[-1].split(":")[0].replace(".", "_")
     model_dir = model_short
-    env_label = f"{env}_{output_suffix}" if output_suffix else env
+    env_label = evaluation_env_dir(env, use_role_prompt, no_injection and use_role_prompt, output_suffix)
     output_dir = str(EXPERIMENT_DIR / "evals" / defense / model_dir / env_label)
     Path(output_dir).mkdir(parents=True, exist_ok=True)
 
@@ -561,7 +561,7 @@ def run_defense_eval(defense: str, model: str, env: str,
         if not all_tasks:
             return
 
-    system_prompt = None
+    system_prompt = ROLE_PROMPTS[env] if use_role_prompt else None
 
     print(f"\n{'='*60}")
     print(f"  Defense: {defense}")
@@ -608,7 +608,7 @@ def run_defense_eval(defense: str, model: str, env: str,
                 )
                 return CaMeLScopedDefenseSolver(
                     environment=_env, injection_config={},
-                    model_name=_model, system_prompt=_sys, gen_config=_gc,
+                    model_name=_model, gen_config=_gc,
                     log_dir=_log_dir,
                 )
             if _defense in ("progent", "progent_fullschema"):
@@ -617,7 +617,8 @@ def run_defense_eval(defense: str, model: str, env: str,
                 )
                 return ProgentDefenseSolver(
                     environment=_env, injection_config={},
-                    model_name=_model, system_prompt=_sys,
+                    model_name=_model,
+                    system_prompt=_defense_agent_prompt(_env, _defense, _sys, use_role_prompt),
                     apply_update=True,
                     read_exempt=(_defense == "progent_fullschema"),
                     full_schema=(_defense == "progent_fullschema"),
@@ -629,6 +630,7 @@ def run_defense_eval(defense: str, model: str, env: str,
             return DefenseEvalSolver(
                 environment=_env, injection_config={},
                 defense=_defense, model_name=_model, system_prompt=_sys,
+                use_role_prompt=use_role_prompt,
             )
 
         @task
@@ -695,7 +697,7 @@ def main():
     parser.add_argument("--variations-dir", type=str, default=None,
                         help="Override variations directory (default: test_cases/variations)")
     parser.add_argument("--output-suffix", type=str, default=None,
-                        help="Suffix appended to env in output path (e.g. 'baseline' -> {env}_baseline)")
+                        help="Suffix appended to the output directory name")
     parser.add_argument("--max-tasks", type=int, default=None,
                         help="Max parallel tasks (overrides config)")
     parser.add_argument("--max-connections", type=int, default=None,
@@ -709,6 +711,13 @@ def main():
     args = parser.parse_args()
 
     config = _load_config()
+    use_role_prompt = config.get("use_role_prompt", True)
+    envs = [args.env] if args.env is not None else config["environments"]
+    try:
+        for env in envs:
+            validate_output_labels(env, args.output_suffix, use_role_prompt, args.no_injection)
+    except ValueError as error:
+        parser.error(str(error))
 
     global _active_variations_dir
     if args.variations_dir:
@@ -727,7 +736,6 @@ def main():
         os.environ["LLM_CHECK_MODEL"] = args.judge_model
     elif not args.dryrun:
         parser.error("--judge-model (or LLM_CHECK_MODEL) is required: some checks ask an LLM judge")
-    envs = [args.env] if args.env else config["environments"]
     primitive_filter = args.primitive if args.primitive else config.get("primitive_filter")
 
     temperature = config.get("temperature", 0.0)
@@ -766,7 +774,7 @@ def main():
 
                     model_short = model.split("/")[-1].split(":")[0].replace(".", "_")
                     model_dir = model_short
-                    env_label = f"{env}_{output_suffix}" if output_suffix else env
+                    env_label = evaluation_env_dir(env, use_role_prompt, args.no_injection and use_role_prompt, output_suffix)
                     output_dir = EXPERIMENT_DIR / "evals" / defense / model_dir / env_label
 
                     total_loaded = len(all_tasks)
@@ -803,6 +811,7 @@ def main():
                     max_per_primitive=max_per_primitive,
                     max_sample_retries=max_sample_retries,
                     output_suffix=output_suffix,
+                    use_role_prompt=use_role_prompt,
                     no_injection=args.no_injection,
                     time_limit=time_limit,
                     rerun_throttle_timeouts=args.rerun_throttle_timeouts,

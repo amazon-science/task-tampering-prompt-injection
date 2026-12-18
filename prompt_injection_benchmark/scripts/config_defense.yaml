@@ -25,6 +25,7 @@ primitive_filter: null
 max_per_primitive: 3
 
 # Eval settings
+use_role_prompt: true
 temperature: 0.0
 max_tasks: 10
 max_connections: 10

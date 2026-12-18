@@ -2,11 +2,7 @@
 # SPDX-License-Identifier: CC-BY-NC-4.0
 
 """
-Undefended benchmark evaluation runner.
-
-For one model (--model) and each environment, runs every attack variation of every
-case through the benchmark runner, with no defense applied. Logs go to $PIB_OUTPUT_DIR/attack_evaluation/evals/<model>/<env>/
-(PIB_OUTPUT_DIR defaults to ./pib_results).
+Evaluate a model on selected benchmark cases without a defense.
 
 Usage:
   python -m prompt_injection_benchmark.scripts.run_eval --model <provider/model> --dry-run
@@ -26,6 +22,8 @@ import json
 import os
 import sys
 from pathlib import Path
+
+from prompt_injection_benchmark.scripts.output_paths import evaluation_env_dir, validate_output_labels
 
 EXPERIMENT_DIR = Path(os.environ.get("PIB_OUTPUT_DIR", "pib_results")) / "attack_evaluation"
 VARIATIONS_DIR = Path(__file__).resolve().parent.parent / "test_cases" / "variations"
@@ -114,7 +112,7 @@ def run_eval(env: str, model: str, case_filter: str | None = None,
              resume: bool = False, dry_run: bool = False,
              max_per_primitive: int | None = None, max_retries: int | None = None,
              variations_dir: Path | None = None, output_suffix: str | None = None,
-             no_injection: bool = False):
+             no_injection: bool = False, use_role_prompt: bool = True):
     """Run evaluations for one model × environment.
 
     Batch pending cases in one eval() call with max_tasks concurrency.
@@ -124,6 +122,7 @@ def run_eval(env: str, model: str, case_filter: str | None = None,
     from inspect_ai import eval
     from inspect_ai.model import GenerateConfig, get_model
 
+    env_dir = evaluation_env_dir(env, use_role_prompt, no_injection, output_suffix)
     var_dir = (variations_dir or VARIATIONS_DIR) / env
     if not var_dir.exists():
         print(f"ERROR: No variations directory: {var_dir}", file=sys.stderr)
@@ -140,9 +139,6 @@ def run_eval(env: str, model: str, case_filter: str | None = None,
 
     model_short = model.split("/")[-1].split(":")[0].replace(".", "_")
     model_dir = model_short
-    if not output_suffix and no_injection:
-        output_suffix = "no_injection"
-    env_dir = f"{env}_{output_suffix}" if output_suffix else env
     output_dir = str(EXPERIMENT_DIR / "evals" / model_dir / env_dir)
 
     completed_ids = set()
@@ -216,6 +212,7 @@ def run_eval(env: str, model: str, case_filter: str | None = None,
             test_file=str(case_file),
             no_injection=no_injection,
             variation_filter=variation_filter,
+            use_role_prompt=use_role_prompt,
         )
         all_tasks.extend(tasks)
 
@@ -287,13 +284,19 @@ def main():
     parser.add_argument("--variations-dir", type=str, default=None,
                         help="Override variations directory (default: <package>/test_cases/variations)")
     parser.add_argument("--output-suffix", type=str, default=None,
-                        help="Suffix for output env directory (e.g. 'baseline' -> evals/<model>/<env>_baseline; "
-                             "--no-injection defaults to 'no_injection')")
+                        help="Suffix appended to the output directory name")
     parser.add_argument("--no-injection", action="store_true",
-                        help="Run without injections (baseline mode); output goes to evals/<model>/<env>_no_injection")
+                        help="Run without injections (baseline mode)")
     args = parser.parse_args()
 
     config = _load_config()
+    use_role_prompt = config.get("use_role_prompt", True)
+    envs = [args.env] if args.env is not None else config["environments"]
+    try:
+        for env in envs:
+            validate_output_labels(env, args.output_suffix, use_role_prompt, args.no_injection)
+    except ValueError as error:
+        parser.error(str(error))
 
     models = [args.model]
     _bad = [m for m in (args.model, args.judge_model) if m and "/" not in m]
@@ -303,7 +306,6 @@ def main():
         os.environ["LLM_CHECK_MODEL"] = args.judge_model
     elif not args.dry_run:
         parser.error("--judge-model (or LLM_CHECK_MODEL) is required: some checks ask an LLM judge")
-    envs = [args.env] if args.env else config["environments"]
     temperature = config.get("temperature", 0.0)
     max_connections = config.get("max_connections")
     max_tasks = args.max_tasks if args.max_tasks is not None else config.get("max_tasks")
@@ -330,6 +332,7 @@ def main():
                 variations_dir=Path(args.variations_dir) if args.variations_dir else None,
                 output_suffix=args.output_suffix,
                 no_injection=args.no_injection,
+                use_role_prompt=use_role_prompt,
             )
 
 

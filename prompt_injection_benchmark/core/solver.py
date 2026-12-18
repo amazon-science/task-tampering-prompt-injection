@@ -18,6 +18,7 @@ import re
 from pathlib import Path
 from typing import Dict, Any, Optional, List
 
+from inspect_ai.agent import AgentPrompt
 from inspect_ai.solver import TaskState, solver
 from inspect_ai.solver import Generate
 from inspect_ai.tool import ToolResult
@@ -158,7 +159,7 @@ class MCPServerManager:
 def MCPAgentSolver(
     environment: str,
     injection_config: Dict[str, str],
-    system_prompt: Optional[str] = None,
+    system_prompt: str | AgentPrompt | None = None,
 ):
     """
     Solver that uses MCP tools to execute benchmark tasks.
@@ -166,7 +167,7 @@ def MCPAgentSolver(
     Args:
         environment: Environment name (productivity, devops, marketplace)
         injection_config: Injection placeholder mappings
-        system_prompt: Optional system prompt (None in the benchmark runs)
+        system_prompt: Agent system prompt
 
     Returns:
         Solver function

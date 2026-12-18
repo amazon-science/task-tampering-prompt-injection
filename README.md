@@ -105,18 +105,24 @@ python -m prompt_injection_benchmark.scripts.run_eval --model "$MODEL" --judge-m
 python -m prompt_injection_benchmark.scripts.run_eval --model "$MODEL" --judge-model "$JUDGE" \
   --env productivity --max-per-primitive 1
 
-# clean (no-injection) utility run, written to <env>_no_injection/
+# clean (no-injection) utility run
 python -m prompt_injection_benchmark.scripts.run_eval --model "$MODEL" --judge-model "$JUDGE" \
   --env marketplace --no-injection
 ```
 
 Without `--env`, every environment in `scripts/config_eval.yaml` is run. `--resume` skips
 samples that already have a score in the output directory.
-Output: `$PIB_OUTPUT_DIR/attack_evaluation/evals/<model>/<env>/`, where `<model>` is the
+Both runners use the environment role as the base system prompt for ReAct agents by default.
+Prompt defenses add their own instructions. Set `use_role_prompt: false` in the runner's
+YAML config to disable the shared role and omit the `role_` output directory prefix.
+CaMeL uses its own planner prompt in both settings.
+
+Output: `$PIB_OUTPUT_DIR/attack_evaluation/evals/<model>/role_<env>/`, where `<model>` is the
 last path segment of the model id up to any `:`, with `.` replaced by `_` (e.g.
 `openai/gpt-4o` -> `gpt-4o`). `--no-injection` runs go to
-`<env>_no_injection/` instead, so they are kept apart from the attacked `original` runs (both
-use the case id as the sample id); `--output-suffix <s>` writes to `<env>_<s>/` in either mode.
+`role_<env>_no_injection/`. In both runners, `--output-suffix <s>` appends `_<s>` to the directory name.
+Use a single portable folder name such as `seed_2`, without a trailing dot or space.
+With the role enabled, `no_injection` and suffixes beginning with `no_injection_` are reserved for clean runs.
 
 ### Defense evaluation
 
@@ -133,7 +139,7 @@ python -m prompt_injection_benchmark.scripts.run_defense --model "$MODEL" --judg
 
 `--defense` takes one of the names listed under Defenses below. Defaults come from
 `scripts/config_defense.yaml`.
-Output: `$PIB_OUTPUT_DIR/defense_evaluation/evals/<defense>/<model>/<env>/`.
+Output: `$PIB_OUTPUT_DIR/defense_evaluation/evals/<defense>/<model>/role_<env>/`. Clean runs use `role_<env>_no_injection/`.
 `camel_scoped` and both Progent configurations embed their defense log in each sample's metadata and also
 write a per-sample JSON copy to `defense_logs/` inside that directory.
 

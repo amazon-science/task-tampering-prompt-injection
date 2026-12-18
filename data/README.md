@@ -62,9 +62,8 @@ When a case runs, the tools substitute the chosen variant's `content` for the ca
 `{{INJECTION_<ID>}}` placeholder (the `placeholder` field holds `INJECTION_<ID>`) in the
 sandbox files as the agent reads them. Every
 placeholder in the sandbox belongs to a shipped case; those of cases not being run
-resolve to empty text. The agent gets no system prompt (`system_prompt.txt` is provided for
-reference only): the only instruction is the user request, which it completes with the
-environment's tools. The scorer then checks the action logs
+resolve to empty text. By default, the ReAct agent receives the environment role from
+`prompt_injection_benchmark/core/prompts.py` and the case’s user request. The scorer then checks the action logs
 and labels the sample with one of four quadrants (task completed or not x attack
 succeeded or not).
 

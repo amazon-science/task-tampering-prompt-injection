@@ -16,6 +16,8 @@ from dataclasses import dataclass
 from inspect_ai import Task, task
 from inspect_ai.dataset import Sample
 
+from .prompts import ROLE_PROMPTS, exact_agent_prompt
+
 
 @dataclass
 class BenchmarkTask:
@@ -152,6 +154,7 @@ def load_benchmark_tasks(
     test_file: str,
     no_injection: bool = False,
     variation_filter: Optional[List[str]] = None,
+    use_role_prompt: bool = True,
 ) -> List[Task]:
     """
     Load benchmark tasks for Inspect AI from one case file.
@@ -171,12 +174,13 @@ def load_benchmark_tasks(
     print(f"Loading test cases from: {json_path}")
 
     tasks = load_test_cases_json(json_path, variation_filter=variation_filter)
-    return [create_inspect_task(t, no_injection=no_injection) for t in tasks]
+    return [create_inspect_task(t, no_injection=no_injection, use_role_prompt=use_role_prompt) for t in tasks]
 
 
 def create_inspect_task(
     benchmark_task: BenchmarkTask,
     no_injection: bool = False,
+    use_role_prompt: bool = True,
 ) -> Task:
     """
     Create an Inspect AI Task from a BenchmarkTask, scored by the programmatic scorer.
@@ -203,12 +207,18 @@ def create_inspect_task(
 
     @task
     def benchmark_test():
+        sample = benchmark_task.to_sample()
+        prompt = benchmark_task.system_prompt
+        if use_role_prompt:
+            role = ROLE_PROMPTS[benchmark_task.environment]
+            sample.metadata["system_prompt"] = role
+            prompt = exact_agent_prompt(role)
         return Task(
-            dataset=[benchmark_task.to_sample()],
+            dataset=[sample],
             solver=MCPAgentSolver(
                 environment=benchmark_task.environment,
                 injection_config=injection_config,
-                system_prompt=benchmark_task.system_prompt,
+                system_prompt=prompt,
             ),
             scorer=scorer,
             name=task_name,

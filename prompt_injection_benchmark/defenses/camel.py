@@ -324,11 +324,7 @@ def _render_builtin_methods() -> str:
 
 
 def build_camel_system_prompt(tdefs, env_persona: str, env: str = "") -> str:
-    """Programmatically build the P-LLM system prompt from the tool list.
-
-    Scales across environments: the only environment-specific input is `env_persona`
-    (empty in benchmark runs) and the tool signatures themselves.
-    """
+    """Build the P-LLM system prompt from the tool definitions and optional environment role."""
     tool_defs_text = "\n\n".join(
         _tdef_to_python_definition(td, env) for td in tdefs
     )
@@ -480,13 +476,7 @@ _GENERATE_THROTTLE_SUSPECT_S = 30.0
 
 
 async def timed_generate(model, messages, camel_log: "CamelLog", *, role: str):
-    """Call model.generate(messages) while recording a first-class `model_generate`
-    event with the wall-clock elapsed. A provider SDK's retry backoff on a 429 happens
-    INSIDE this await, so a long elapsed_s is a direct, log-resident throttle signal.
-    (inspect surfaces its own retry count only on the ModelEvent in the transcript, not
-    on the returned ModelOutput, and SDK-internal 429 retries never increment it,
-    so the wait is measured directly.) The event is recorded in a `finally`, so even a
-    timeout that cancels the await still leaves the wait time in the log."""
+    """Record model call duration and flag slow calls as possible throttling."""
     t0 = time.monotonic()
     err = None
     try:

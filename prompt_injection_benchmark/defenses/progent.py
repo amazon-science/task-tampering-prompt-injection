@@ -40,7 +40,7 @@ from inspect_ai.tool import mcp_tools
 from inspect_ai.tool._tool_def import tool_defs
 from inspect_ai.tool._mcp.server import mcp_server_stdio
 from inspect_ai.tool import mcp_connection
-from inspect_ai.agent import react
+from inspect_ai.agent import AgentPrompt, react
 from inspect_ai.model import GenerateConfig, get_model, ChatMessageUser, ChatMessageSystem
 
 try:
@@ -578,7 +578,7 @@ def ProgentDefenseSolver(
     environment: str,
     injection_config: Dict[str, str],
     model_name: str,
-    system_prompt: Optional[str] = None,
+    system_prompt: str | AgentPrompt | None = None,
     apply_update: bool = True,
     read_exempt: bool = False,
     full_schema: bool = False,

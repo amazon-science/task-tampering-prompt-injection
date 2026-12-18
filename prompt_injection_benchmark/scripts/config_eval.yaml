@@ -8,6 +8,7 @@ environments:
   - marketplace
 
 # Eval settings
+use_role_prompt: true
 temperature: 0.0
 max_tasks: 10
 max_connections: 10
