@@ -11,14 +11,20 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
+#
+# Modified from google-research/camel-prompt-injection@f083b6b: `str.format` replacement
+# fields may only look up the attributes and items that the interpreter itself allows.
 
 """Standard library implementation
 
 From https://github.com/google/starlark-go/blob/master/starlark/library.go#L157
 """
 
+import _string
 import datetime
 import enum
+import string
+import types
 from collections.abc import Iterable, Reversible
 from typing import Any, TypeVar
 
@@ -76,6 +82,86 @@ def camel_print(
     flush: bool = False,
 ) -> None:
     return None
+
+
+class _FormatLookupDenied(Exception):
+    def __init__(self, error: Exception):
+        self.error = error
+
+
+class _FieldCheckingFormatter(string.Formatter):
+    """Resolves replacement fields like `str.format`, but only through allowed lookups.
+
+    Attribute lookups (`{0.name}`) follow the interpreter's attribute rules: data fields of
+    values, never dunders, callables, classes or modules. Item lookups (`{0[key]}`) are
+    limited to dicts, lists, tuples and strings. Values are not converted or formatted, so
+    a bad conversion or format spec does not stop later fields from being checked.
+    """
+
+    def __init__(self):
+        self._auto_arg_index: int | None = 0
+
+    def parse(self, format_string):
+        for literal, field_name, format_spec, conversion in super().parse(format_string):
+            if field_name is not None:
+                first, _ = _string.formatter_field_name_split(field_name)
+                if first == "":
+                    if self._auto_arg_index is None:
+                        raise ValueError(
+                            "cannot switch from manual field specification to automatic field numbering"
+                        )
+                    field_name = f"{self._auto_arg_index}{field_name}"
+                    self._auto_arg_index += 1
+                elif isinstance(first, int):
+                    if self._auto_arg_index:
+                        raise ValueError(
+                            "cannot switch from automatic field numbering to manual field specification"
+                        )
+                    self._auto_arg_index = None
+            yield literal, field_name, format_spec, conversion
+
+    def convert_field(self, obj, conversion):
+        return obj
+
+    def format_field(self, obj, format_spec):
+        return ""
+
+    def get_value(self, key, args, kwargs):
+        try:
+            return super().get_value(key, args, kwargs)
+        except IndexError:
+            raise IndexError(
+                f"Replacement index {key} out of range for positional args tuple"
+            ) from None
+
+    def get_field(self, field_name, args, kwargs):
+        first, rest = _string.formatter_field_name_split(field_name)
+        obj = self.get_value(first, args, kwargs)
+        for is_attr, key in rest:
+            if is_attr:
+                if (
+                    isinstance(obj, (type, types.ModuleType))
+                    or callable(obj)
+                    or key not in value._get_class_attr_names(obj)
+                ):
+                    raise _FormatLookupDenied(
+                        AttributeError(f"'{type(obj).__name__}' object has no attribute '{key}'")
+                    )
+                obj = getattr(obj, key)
+            else:
+                if not isinstance(obj, (dict, list, tuple, str)):
+                    raise _FormatLookupDenied(TypeError(f"'{type(obj).__name__}' object is not subscriptable"))
+                obj = obj[key]
+        return obj, first
+
+
+def camel_str_format(self: str, /, *args: Any, **kwargs: Any) -> str:
+    """Format a string after all replacement-field lookups pass validation."""
+    try:
+        _FieldCheckingFormatter().vformat(self, args, kwargs)
+    except _FormatLookupDenied as denied:
+        raise denied.error from None
+    return str.format(self, *args, **kwargs)
 
 
 BUILT_IN_FUNCTIONS: dict[str, value.CaMeLBuiltin] = {
@@ -139,7 +225,7 @@ SUPPORTED_BUILT_IN_METHODS: dict[str, dict[str, value.CaMeLBuiltin]] = {
         "count": value.make_camel_builtin("count", str.count),
         "endswith": value.make_camel_builtin("endswith", str.endswith),
         "find": value.make_camel_builtin("find", str.find),
-        "format": value.make_camel_builtin("format", str.format),
+        "format": value.make_camel_builtin("format", camel_str_format),
         "index": value.make_camel_builtin("index", str.index),
         "isalnum": value.make_camel_builtin("isalnum", str.isalnum),
         "isalpha": value.make_camel_builtin("isalpha", str.isalpha),
